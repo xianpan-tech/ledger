@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, PositiveFloat, model_validator
 
@@ -60,7 +60,7 @@ class TxPatch(BaseModel):
 
 class DebtIn(BaseModel):
     name: str
-    annual_rate: float = Field(ge=0)
+    annual_rate: float = Field(ge=0, le=1, description="用小数，18% 写 0.18")
     monthly_due: PositiveFloat
     due_day: Optional[int] = Field(None, ge=1, le=31)
     balance: float = Field(ge=0)
@@ -69,7 +69,7 @@ class DebtIn(BaseModel):
 
 class DebtPatch(BaseModel):
     name: Optional[str] = None
-    annual_rate: Optional[float] = Field(None, ge=0)
+    annual_rate: Optional[float] = Field(None, ge=0, le=1, description="用小数，18% 写 0.18")
     monthly_due: Optional[PositiveFloat] = None
     due_day: Optional[int] = Field(None, ge=1, le=31)
     note: Optional[str] = None
@@ -116,7 +116,13 @@ def current_balance(conn, debt_id) -> int:
     return max(snap["balance"] - paid, 0)
 
 
+MONTH = Query(None, pattern=r"^\d{4}-\d{2}$")
+NOT_NULL_DEBT_FIELDS = {"name", "annual_rate", "monthly_due", "closed"}
+
+
 def create_app(db_path: str, token: str) -> FastAPI:
+    if not token:
+        raise ValueError("LEDGER_TOKEN 不能为空")
     app = FastAPI(title="ledger")
     app.state.db_path = db_path
     db.connect(db_path).close()
@@ -159,7 +165,7 @@ def create_app(db_path: str, token: str) -> FastAPI:
         return [tx_out(r) for r in conn.execute(q, ids)]
 
     @api.get("/tx")
-    def list_tx(month: Optional[str] = None, conn=Depends(get_conn)):
+    def list_tx(month: Optional[str] = MONTH, conn=Depends(get_conn)):
         month = month or today().strftime("%Y-%m")
         rows = conn.execute(
             "SELECT * FROM transactions WHERE date LIKE ? ORDER BY date DESC, id DESC",
@@ -181,6 +187,8 @@ def create_app(db_path: str, token: str) -> FastAPI:
             t = TxIn(**{k: merged[k] for k in TxIn.model_fields})
         except ValueError as e:
             raise HTTPException(422, str(e))
+        if t.date is None:
+            raise HTTPException(422, "date 不能为空")
         check_debt(conn, t.debt_id)
         with conn:
             conn.execute(
@@ -209,7 +217,7 @@ def create_app(db_path: str, token: str) -> FastAPI:
         return s
 
     @api.get("/summary")
-    def summary(month: Optional[str] = None, conn=Depends(get_conn)):
+    def summary(month: Optional[str] = MONTH, conn=Depends(get_conn)):
         month = month or today().strftime("%Y-%m")
         totals = {"income": 0, "expense": 0, "repayment": 0}
         by_category = {}
@@ -267,6 +275,9 @@ def create_app(db_path: str, token: str) -> FastAPI:
     def patch_debt(debt_id: int, p: DebtPatch, conn=Depends(get_conn)):
         get_debt(conn, debt_id)
         fields = p.model_dump(exclude_unset=True)
+        nulls = [k for k in NOT_NULL_DEBT_FIELDS if k in fields and fields[k] is None]
+        if nulls:
+            raise HTTPException(422, f"{nulls} 不能为 null")
         if "monthly_due" in fields:
             fields["monthly_due"] = to_cents(fields["monthly_due"])
         if "closed" in fields:
@@ -304,7 +315,7 @@ def create_app(db_path: str, token: str) -> FastAPI:
         return out
 
     @api.get("/debts/plan")
-    def debt_plan(extra: float = 0, conn=Depends(get_conn)):
+    def debt_plan(extra: float = Query(0, ge=0), conn=Depends(get_conn)):
         debts, start = open_debts(conn), today()
         base = plan(debts, 0, start)
         more = plan(debts, to_cents(extra), start)

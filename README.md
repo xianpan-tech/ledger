@@ -45,4 +45,4 @@ LEDGER_DB=dev.db LEDGER_TOKEN=t .venv/bin/uvicorn ledger.app:app --reload
 
 ## 接入 Muse
 把 `skill/ledger/` 放进 Muse 的 skills 目录，在 Muse 里配置环境变量 `LEDGER_URL=https://<子域>.duckdns.org` 和 `LEDGER_TOKEN`。
-然后先说一句"帮我录入债务：信用卡A 剩 12000，年利率 18%，每月还 1500，10 号还款"试试。
+然后先说一句"帮我录入债务：信用卡A 剩 12000，年利率 18%，每月还 1500，10 号还款"试试（Muse 会按 skill 把 18% 换成 0.18；传成 18 接口会拒绝）。
