@@ -56,6 +56,10 @@ class TxPatch(BaseModel):
     debt_id: Optional[int] = None
 
 
+class Settings(BaseModel):
+    monthly_budget: PositiveFloat
+
+
 def tx_out(row) -> dict:
     d = dict(row)
     d["amount"] = to_yuan(d["amount"])
@@ -143,6 +147,41 @@ def create_app(db_path: str, token: str) -> FastAPI:
         with conn:
             conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
         return Response(status_code=204)
+
+    @api.put("/settings")
+    def put_settings(s: Settings, conn=Depends(get_conn)):
+        with conn:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('monthly_budget', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (str(to_cents(s.monthly_budget)),),
+            )
+        return s
+
+    @api.get("/summary")
+    def summary(month: Optional[str] = None, conn=Depends(get_conn)):
+        month = month or today().strftime("%Y-%m")
+        totals = {"income": 0, "expense": 0, "repayment": 0}
+        by_category = {}
+        rows = conn.execute(
+            "SELECT type, category, SUM(amount) AS s FROM transactions"
+            " WHERE date LIKE ? GROUP BY type, category ORDER BY s DESC",
+            (f"{month}-%",),
+        )
+        for r in rows:
+            totals[r["type"]] += r["s"]
+            if r["type"] == "expense":
+                by_category[r["category"]] = to_yuan(r["s"])
+        row = conn.execute("SELECT value FROM settings WHERE key = 'monthly_budget'").fetchone()
+        budget = int(row["value"]) if row else None
+        return {
+            "month": month,
+            **{k: to_yuan(v) for k, v in totals.items()},
+            "balance": to_yuan(totals["income"] - totals["expense"] - totals["repayment"]),
+            "budget": to_yuan(budget) if budget is not None else None,
+            "budget_left": to_yuan(budget - totals["expense"]) if budget is not None else None,
+            "by_category": by_category,
+        }
 
     app.include_router(api)
     return app
