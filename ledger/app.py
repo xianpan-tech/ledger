@@ -6,9 +6,10 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, PositiveFloat, model_validator
+from pydantic import BaseModel, Field, PositiveFloat, model_validator
 
 from . import db
+from .debts import DebtState, plan, simulate
 from .money import to_cents, to_yuan
 
 TZ = ZoneInfo("Asia/Shanghai")
@@ -22,7 +23,7 @@ def today(now: Optional[datetime] = None) -> dt.date:
 
 
 def now_iso() -> str:
-    return datetime.now(TZ).isoformat()
+    return datetime.now(TZ).isoformat(timespec="microseconds")
 
 
 class TxIn(BaseModel):
@@ -56,6 +57,29 @@ class TxPatch(BaseModel):
     debt_id: Optional[int] = None
 
 
+class DebtIn(BaseModel):
+    name: str
+    annual_rate: float = Field(ge=0)
+    monthly_due: PositiveFloat
+    due_day: Optional[int] = Field(None, ge=1, le=31)
+    balance: float = Field(ge=0)
+    note: Optional[str] = None
+
+
+class DebtPatch(BaseModel):
+    name: Optional[str] = None
+    annual_rate: Optional[float] = Field(None, ge=0)
+    monthly_due: Optional[PositiveFloat] = None
+    due_day: Optional[int] = Field(None, ge=1, le=31)
+    note: Optional[str] = None
+    closed: Optional[bool] = None
+
+
+class SnapshotIn(BaseModel):
+    balance: float = Field(ge=0)
+    date: Optional[dt.date] = None
+
+
 class Settings(BaseModel):
     monthly_budget: PositiveFloat
 
@@ -64,6 +88,24 @@ def tx_out(row) -> dict:
     d = dict(row)
     d["amount"] = to_yuan(d["amount"])
     return d
+
+
+def latest_snapshot(conn, debt_id):
+    return conn.execute(
+        "SELECT * FROM debt_snapshots WHERE debt_id = ? ORDER BY date DESC, created_at DESC LIMIT 1",
+        (debt_id,),
+    ).fetchone()
+
+
+def current_balance(conn, debt_id) -> int:
+    """最近一次校准余额 − 校准之后的还款，最小为 0（单位：分）。"""
+    snap = latest_snapshot(conn, debt_id)
+    paid = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type = 'repayment' AND debt_id = ?"
+        " AND (date > ? OR (date = ? AND created_at > ?))",
+        (debt_id, snap["date"], snap["date"], snap["created_at"]),
+    ).fetchone()[0]
+    return max(snap["balance"] - paid, 0)
 
 
 def create_app(db_path: str, token: str) -> FastAPI:
@@ -181,6 +223,93 @@ def create_app(db_path: str, token: str) -> FastAPI:
             "budget": to_yuan(budget) if budget is not None else None,
             "budget_left": to_yuan(budget - totals["expense"]) if budget is not None else None,
             "by_category": by_category,
+        }
+
+    def get_debt(conn, debt_id):
+        row = conn.execute("SELECT * FROM debts WHERE id = ?", (debt_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "not found")
+        return row
+
+    def add_snapshot(conn, debt_id, balance_yuan, day):
+        conn.execute(
+            "INSERT INTO debt_snapshots (debt_id, date, balance, created_at) VALUES (?, ?, ?, ?)",
+            (debt_id, (day or today()).isoformat(), to_cents(balance_yuan), now_iso()),
+        )
+
+    def open_debts(conn) -> list[DebtState]:
+        rows = conn.execute("SELECT * FROM debts WHERE closed_at IS NULL ORDER BY id").fetchall()
+        return [DebtState(r["id"], r["name"], current_balance(conn, r["id"]),
+                          r["annual_rate"], r["monthly_due"]) for r in rows]
+
+    @api.post("/debts", status_code=201)
+    def add_debt(d: DebtIn, conn=Depends(get_conn)):
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO debts (name, annual_rate, monthly_due, due_day, note, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (d.name, d.annual_rate, to_cents(d.monthly_due), d.due_day, d.note, now_iso()),
+            )
+            add_snapshot(conn, cur.lastrowid, d.balance, None)
+        return {"id": cur.lastrowid}
+
+    @api.patch("/debts/{debt_id}")
+    def patch_debt(debt_id: int, p: DebtPatch, conn=Depends(get_conn)):
+        get_debt(conn, debt_id)
+        fields = p.model_dump(exclude_unset=True)
+        if "monthly_due" in fields:
+            fields["monthly_due"] = to_cents(fields["monthly_due"])
+        if "closed" in fields:
+            fields["closed_at"] = now_iso() if fields.pop("closed") else None
+        with conn:
+            for k, v in fields.items():
+                conn.execute(f"UPDATE debts SET {k} = ? WHERE id = ?", (v, debt_id))
+        return {"id": debt_id}
+
+    @api.post("/debts/{debt_id}/snapshot", status_code=201)
+    def snapshot(debt_id: int, s: SnapshotIn, conn=Depends(get_conn)):
+        get_debt(conn, debt_id)
+        with conn:
+            add_snapshot(conn, debt_id, s.balance, s.date)
+        return {"id": debt_id, "balance": to_yuan(current_balance(conn, debt_id))}
+
+    @api.get("/debts")
+    def list_debts(conn=Depends(get_conn)):
+        out = []
+        start = today()
+        for d in open_debts(conn):
+            row = get_debt(conn, d.id)
+            snap = latest_snapshot(conn, d.id)
+            p = simulate(d.balance, d.annual_rate, d.monthly_due, start)
+            out.append({
+                "id": d.id, "name": d.name, "annual_rate": d.annual_rate,
+                "monthly_due": to_yuan(d.monthly_due), "due_day": row["due_day"], "note": row["note"],
+                "balance": to_yuan(d.balance),
+                "last_snapshot_balance": to_yuan(snap["balance"]),
+                "last_snapshot_date": snap["date"],
+                "payoff_month": p.payoff_month, "months": p.months,
+                "total_interest": to_yuan(p.total_interest) if p.total_interest is not None else None,
+            })
+        return out
+
+    @api.get("/debts/plan")
+    def debt_plan(extra: float = 0, conn=Depends(get_conn)):
+        debts, start = open_debts(conn), today()
+        base = plan(debts, 0, start)
+        more = plan(debts, to_cents(extra), start)
+
+        def diff(a, b):
+            return None if a is None or b is None else a - b
+
+        def yuan(c):
+            return None if c is None else to_yuan(c)
+
+        return {
+            "baseline": {"months": base.months, "total_interest": yuan(base.total_interest)},
+            "with_extra": {"months": more.months, "total_interest": yuan(more.total_interest),
+                           "per_debt": more.per_debt},
+            "months_saved": diff(base.months, more.months),
+            "interest_saved": yuan(diff(base.total_interest, more.total_interest)),
         }
 
     app.include_router(api)
