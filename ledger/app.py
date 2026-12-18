@@ -5,14 +5,15 @@ from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, PositiveFloat, model_validator
 
 from . import db
-from .debts import DebtState, plan, simulate
+from .debts import DebtState, next_month, plan, simulate
 from .money import to_cents, to_yuan
 
 TZ = ZoneInfo("Asia/Shanghai")
+INDEX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "index.html")
 EXPENSE_CATEGORIES = ["餐饮", "交通", "购物", "居住", "通讯", "娱乐", "医疗", "人情", "其他"]
 INCOME_CATEGORIES = ["工资", "副业", "其他"]
 REPAYMENT_CATEGORY = "还款"
@@ -95,6 +96,13 @@ def latest_snapshot(conn, debt_id):
         "SELECT * FROM debt_snapshots WHERE debt_id = ? ORDER BY date DESC, created_at DESC LIMIT 1",
         (debt_id,),
     ).fetchone()
+
+
+def paid_in_month(conn, debt_id, month: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM transactions WHERE type = 'repayment' AND debt_id = ? AND date LIKE ?",
+        (debt_id, f"{month}-%"),
+    ).fetchone() is not None
 
 
 def current_balance(conn, debt_id) -> int:
@@ -239,8 +247,10 @@ def create_app(db_path: str, token: str) -> FastAPI:
 
     def open_debts(conn) -> list[DebtState]:
         rows = conn.execute("SELECT * FROM debts WHERE closed_at IS NULL ORDER BY id").fetchall()
+        month = today().strftime("%Y-%m")
         return [DebtState(r["id"], r["name"], current_balance(conn, r["id"]),
-                          r["annual_rate"], r["monthly_due"]) for r in rows]
+                          r["annual_rate"], r["monthly_due"], paid_in_month(conn, r["id"], month))
+                for r in rows]
 
     @api.post("/debts", status_code=201)
     def add_debt(d: DebtIn, conn=Depends(get_conn)):
@@ -280,7 +290,8 @@ def create_app(db_path: str, token: str) -> FastAPI:
         for d in open_debts(conn):
             row = get_debt(conn, d.id)
             snap = latest_snapshot(conn, d.id)
-            p = simulate(d.balance, d.annual_rate, d.monthly_due, start)
+            p = simulate(d.balance, d.annual_rate, d.monthly_due,
+                         next_month(start) if d.paid_this_month else start)
             out.append({
                 "id": d.id, "name": d.name, "annual_rate": d.annual_rate,
                 "monthly_due": to_yuan(d.monthly_due), "due_day": row["due_day"], "note": row["note"],
@@ -311,6 +322,10 @@ def create_app(db_path: str, token: str) -> FastAPI:
             "months_saved": diff(base.months, more.months),
             "interest_saved": yuan(diff(base.total_interest, more.total_interest)),
         }
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(INDEX)
 
     app.include_router(api)
     return app

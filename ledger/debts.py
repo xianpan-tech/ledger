@@ -20,6 +20,7 @@ class DebtState:
     balance: int
     annual_rate: float
     monthly_due: int
+    paid_this_month: bool = False  # 本月已还过：第 1 个月不再计息、不再扣应还
 
 
 @dataclass
@@ -33,6 +34,10 @@ def month_label(start: date, n: int) -> str:
     """第 n 个月（从 1 开始，第 1 个月就是 start 所在的月）的 YYYY-MM。"""
     idx = start.year * 12 + start.month - 1 + n - 1
     return f"{idx // 12:04d}-{idx % 12 + 1:02d}"
+
+
+def next_month(day: date) -> date:
+    return date(day.year + day.month // 12, day.month % 12 + 1, 1)
 
 
 def interest_of(balance: int, annual_rate: float) -> int:
@@ -67,6 +72,8 @@ def plan(debts: list, extra: int, start: date) -> PlanResult:
         for d in debts:
             if bal[d.id] == 0:
                 pool += d.monthly_due
+                continue
+            if n == 1 and d.paid_this_month:
                 continue
             i = interest_of(bal[d.id], d.annual_rate)
             total += i

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>账本</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#8a8a8e; --line:#ececec;
+          --in:#2f8f5b; --out:#c2453b; --pay:#3a6ea5; --bar:#e8e6e1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141414; --card:#1f1f1f; --ink:#f2f2f2; --mute:#9a9a9a; --line:#2c2c2c; --bar:#333; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:15px/1.45 -apple-system, "PingFang SC", sans-serif; padding:16px 14px 40px; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  header button { border:0; background:none; font-size:22px; color:var(--ink); padding:4px 12px; }
+  h1 { font-size:18px; margin:0; }
+  section { background:var(--card); border-radius:14px; padding:14px; margin-bottom:12px; }
+  h2 { font-size:13px; color:var(--mute); font-weight:500; margin:0 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+  .grid b { display:block; font-size:17px; font-variant-numeric:tabular-nums; }
+  .grid span { font-size:12px; color:var(--mute); }
+  .big { font-size:26px; font-weight:600; margin:12px 0 4px; font-variant-numeric:tabular-nums; }
+  .bar { height:8px; background:var(--bar); border-radius:4px; overflow:hidden; margin:6px 0 4px; }
+  .bar i { display:block; height:100%; background:var(--pay); }
+  .bar.warn i { background:var(--out); }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .mute { color:var(--mute); font-size:13px; }
+  .in { color:var(--in); } .out { color:var(--out); } .pay { color:var(--pay); }
+  #login { position:fixed; inset:0; background:var(--bg); display:none; align-items:center; justify-content:center; }
+  #login form { width:80%; max-width:320px; }
+  #login input, #login button { width:100%; padding:12px; font-size:16px; border-radius:10px; border:1px solid var(--line); margin-top:8px; }
+  #login button { background:var(--ink); color:var(--bg); border:0; }
+</style>
+</head>
+<body>
+<header>
+  <button id="prev" aria-label="上个月">‹</button>
+  <h1 id="month"></h1>
+  <button id="next" aria-label="下个月">›</button>
+</header>
+
+<section>
+  <div class="grid">
+    <div><b class="in" id="income"></b><span>收入</span></div>
+    <div><b class="out" id="expense"></b><span>支出</span></div>
+    <div><b class="pay" id="repayment"></b><span>还款</span></div>
+  </div>
+  <div class="big" id="balance"></div>
+  <div class="mute">本月结余（收入 − 支出 − 还款）</div>
+  <div id="budget"></div>
+</section>
+
+<section><h2>支出类别</h2><div id="cats"></div></section>
+<section><h2>债务</h2><div id="debts"></div></section>
+<section><h2>本月流水</h2><div id="txs"></div></section>
+
+<div id="login">
+  <form>
+    <div>输入访问密钥</div>
+    <input type="password" id="tok" autocomplete="current-password">
+    <button>进入</button>
+  </form>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => (n == null ? "-" : n.toLocaleString("zh-CN", { maximumFractionDigits: 2 }));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const now = new Date();
+let month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+function shift(m, d) {
+  const [y, mo] = m.split("-").map(Number);
+  const t = new Date(y, mo - 1 + d, 1);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`;
+}
+
+async function api(path) {
+  const r = await fetch(path, { headers: { "X-Token": localStorage.getItem("token") || "" } });
+  if (r.status === 401) { localStorage.removeItem("token"); showLogin(); throw new Error("401"); }
+  return r.json();
+}
+
+function showLogin() { $("login").style.display = "flex"; $("tok").focus(); }
+
+function bar(ratio, warn) {
+  const p = Math.max(0, Math.min(1, ratio)) * 100;
+  return `<div class="bar${warn ? " warn" : ""}"><i style="width:${p}%"></i></div>`;
+}
+
+async function load() {
+  $("month").textContent = month.replace("-", " 年 ") + " 月";
+  const [s, debts, txs] = await Promise.all([
+    api(`/summary?month=${month}`), api("/debts"), api(`/tx?month=${month}`),
+  ]);
+  $("income").textContent = fmt(s.income);
+  $("expense").textContent = fmt(s.expense);
+  $("repayment").textContent = fmt(s.repayment);
+  $("balance").textContent = fmt(s.balance);
+  $("budget").innerHTML = s.budget == null ? "" :
+    `${bar(s.expense / s.budget, s.budget_left < 0)}<div class="mute">预算剩余 ${fmt(s.budget_left)} / ${fmt(s.budget)}</div>`;
+
+  const cats = Object.entries(s.by_category);
+  $("cats").innerHTML = cats.length ? cats.map(([k, v]) =>
+    `<div class="row"><span>${esc(k)}</span><span class="num">${fmt(v)}</span></div>`).join("")
+    : `<div class="mute">还没有支出</div>`;
+
+  $("debts").innerHTML = debts.length ? debts.map(d => {
+    const paid = d.last_snapshot_balance > 0 ? 1 - d.balance / d.last_snapshot_balance : 1;
+    const when = d.payoff_month ? `预计 ${d.payoff_month} 还清 · 还要付利息 ${fmt(d.total_interest)}`
+                                : `<span class="out">按当前还款额还不清</span>`;
+    return `<div class="row" style="display:block">
+      <div style="display:flex;justify-content:space-between"><b>${esc(d.name)}</b>
+      <span class="num">剩 ${fmt(d.balance)}</span></div>
+      ${bar(paid)}
+      <div class="mute">${when}<br>年利率 ${(d.annual_rate * 100).toFixed(2)}% · 每月 ${fmt(d.monthly_due)} · 上次校准 ${esc(d.last_snapshot_date)}</div>
+    </div>`;
+  }).join("") : `<div class="mute">没有未还清的债务</div>`;
+
+  const cls = { income: "in", expense: "out", repayment: "pay" };
+  const sign = { income: "+", expense: "−", repayment: "−" };
+  $("txs").innerHTML = txs.length ? txs.slice(0, 50).map(t =>
+    `<div class="row"><span>${esc(t.date.slice(5))} ${esc(t.category)} <span class="mute">${esc(t.note)}</span></span>
+     <span class="num ${cls[t.type]}">${sign[t.type]}${fmt(t.amount)}</span></div>`).join("")
+    : `<div class="mute">本月还没有记录</div>`;
+}
+
+$("prev").onclick = () => { month = shift(month, -1); load(); };
+$("next").onclick = () => { month = shift(month, 1); load(); };
+document.querySelector("#login form").onsubmit = e => {
+  e.preventDefault();
+  localStorage.setItem("token", $("tok").value.trim());
+  $("login").style.display = "none";
+  load();
+};
+if (!localStorage.getItem("token")) showLogin(); else load();
+</script>
+</body>
+</html>

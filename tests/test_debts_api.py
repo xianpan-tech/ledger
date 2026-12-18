@@ -73,3 +73,14 @@ def test_patch_debt_fields(client):
 def test_unknown_debt_404(client):
     assert client.patch("/debts/99", json={"note": "x"}).status_code == 404
     assert client.post("/debts/99/snapshot", json={"balance": 1}).status_code == 404
+
+
+def test_payoff_month_stable_after_paying_this_month(client, monkeypatch):
+    from datetime import date
+    import ledger.app as appmod
+    monkeypatch.setattr(appmod, "today", lambda now=None: date(2026, 12, 19))
+    i = new_debt(client, balance=10000, rate=0.0, due=3000)
+    assert debt(client, i)["payoff_month"] == "2027-03"
+    repay(client, i, 3000)
+    d = debt(client, i)
+    assert (d["balance"], d["payoff_month"]) == (7000, "2027-03")

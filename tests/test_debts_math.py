@@ -49,3 +49,8 @@ def test_plan_avalanche_order():
 def test_plan_never_payoff():
     r = plan([DebtState(1, "x", 1_000_000, 0.24, 20_000)], 0, START)
     assert (r.months, r.total_interest, r.per_debt) == (None, None, {1: None})
+
+
+def test_plan_paid_this_month_skips_first_month():
+    r = plan([DebtState(1, "x", 7000, 0, 3000, paid_this_month=True)], 0, START)
+    assert r.per_debt[1] == "2027-03" and r.months == 4
