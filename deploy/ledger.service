@@ -1,0 +1,13 @@
+[Unit]
+Description=Personal ledger
+After=network.target
+
+[Service]
+User=ledger
+WorkingDirectory=/opt/ledger
+EnvironmentFile=/etc/ledger.env
+ExecStart=/opt/ledger/.venv/bin/uvicorn ledger.app:app --host 127.0.0.1 --port 8000
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

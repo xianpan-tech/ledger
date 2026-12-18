@@ -1,0 +1,4 @@
+# 把 <子域> 换成你在 DuckDNS 申请的名字
+<子域>.duckdns.org {
+    reverse_proxy 127.0.0.1:8000
+}
