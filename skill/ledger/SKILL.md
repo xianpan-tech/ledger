@@ -51,6 +51,7 @@ curl -s "${H[@]}" -X PATCH "$LEDGER_URL/tx/42" -d '{"amount":38}'
 ## 查询
 ```bash
 curl -s "${H[@]}" "$LEDGER_URL/summary?month=2026-12"     # 收入/支出/还款/结余/预算剩余/类别
+curl -s "${H[@]}" "$LEDGER_URL/debts/overview"            # 总负债、每月总月供、全部还清月份、总利息、还不清的债
 curl -s "${H[@]}" "$LEDGER_URL/debts"                     # 每笔债：剩余、预计还清月份、剩余利息
 curl -s "${H[@]}" "$LEDGER_URL/debts/plan?extra=500"      # 每月多还 500 能省多少
 curl -s "${H[@]}" -X PUT "$LEDGER_URL/settings" -d '{"monthly_budget":4500}'
@@ -66,6 +67,9 @@ curl -s "${H[@]}" -X POST "$LEDGER_URL/debts/1/snapshot" -d '{"balance":10230.5}
 curl -s "${H[@]}" -X PATCH "$LEDGER_URL/debts/1" -d '{"monthly_due":2000}'
 curl -s "${H[@]}" -X PATCH "$LEDGER_URL/debts/1" -d '{"closed":true}'
 ```
+
+## 注意
+用户也会在网页上自己记账、加负债、校准余额。所以回答前一定以接口数据为准，不要以为只有你记过的那些。
 
 ## 行为规则
 1. **记完必须复述**：例如"已记：餐饮 35（午饭）、交通 22（打车）。本月支出 1,280，预算还剩 3,220。"（复述后顺手调一次 `/summary` 带上预算剩余）

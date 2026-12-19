@@ -230,6 +230,15 @@ def create_app(db_path: str, token: str) -> FastAPI:
             totals[r["type"]] += r["s"]
             if r["type"] == "expense":
                 by_category[r["category"]] = to_yuan(r["s"])
+        by_day = []
+        for r in conn.execute(
+            "SELECT date, type, SUM(amount) AS s FROM transactions WHERE date LIKE ?"
+            " GROUP BY date, type ORDER BY date DESC",
+            (f"{month}-%",),
+        ):
+            if not by_day or by_day[-1]["date"] != r["date"]:
+                by_day.append({"date": r["date"], "income": 0, "expense": 0, "repayment": 0})
+            by_day[-1][r["type"]] = to_yuan(r["s"])
         row = conn.execute("SELECT value FROM settings WHERE key = 'monthly_budget'").fetchone()
         budget = int(row["value"]) if row else None
         return {
@@ -239,6 +248,7 @@ def create_app(db_path: str, token: str) -> FastAPI:
             "budget": to_yuan(budget) if budget is not None else None,
             "budget_left": to_yuan(budget - totals["expense"]) if budget is not None else None,
             "by_category": by_category,
+            "by_day": by_day,
         }
 
     def get_debt(conn, debt_id):
@@ -294,8 +304,29 @@ def create_app(db_path: str, token: str) -> FastAPI:
             add_snapshot(conn, debt_id, s.balance, s.date)
         return {"id": debt_id, "balance": to_yuan(current_balance(conn, debt_id))}
 
+    @api.get("/categories")
+    def categories():
+        return {"expense": EXPENSE_CATEGORIES, "income": INCOME_CATEGORIES}
+
     @api.get("/debts")
     def list_debts(conn=Depends(get_conn)):
+        return debt_rows(conn)
+
+    @api.get("/debts/overview")
+    def debts_overview(conn=Depends(get_conn)):
+        rows = debt_rows(conn)
+        unpayable = [d["name"] for d in rows if d["payoff_month"] is None and d["balance"] > 0]
+        ok = rows and not unpayable
+        return {
+            "count": len(rows),
+            "total_balance": to_yuan(sum(to_cents(d["balance"]) for d in rows)),
+            "total_monthly_due": to_yuan(sum(to_cents(d["monthly_due"]) for d in rows)),
+            "all_clear_month": max((d["payoff_month"] for d in rows if d["payoff_month"]), default=None) if ok else None,
+            "total_interest": to_yuan(sum(to_cents(d["total_interest"]) for d in rows)) if ok or not rows else None,
+            "unpayable": unpayable,
+        }
+
+    def debt_rows(conn):
         out = []
         start = today()
         for d in open_debts(conn):

@@ -7,37 +7,90 @@
 <title>账本</title>
 <style>
   :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#8a8a8e; --line:#ececec;
-          --in:#2f8f5b; --out:#c2453b; --pay:#3a6ea5; --bar:#e8e6e1; }
+          --in:#2f8f5b; --out:#c2453b; --pay:#3a6ea5; --bar:#e8e6e1; --hero:#22262e; --hero-ink:#fff; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#141414; --card:#1f1f1f; --ink:#f2f2f2; --mute:#9a9a9a; --line:#2c2c2c; --bar:#333; }
+    :root { --bg:#141414; --card:#1f1f1f; --ink:#f2f2f2; --mute:#9a9a9a; --line:#2c2c2c; --bar:#333; --hero:#2a3140; }
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin:0; background:var(--bg); color:var(--ink);
-         font:15px/1.45 -apple-system, "PingFang SC", sans-serif; padding:16px 14px 40px; }
-  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
-  header button { border:0; background:none; font-size:22px; color:var(--ink); padding:4px 12px; }
-  h1 { font-size:18px; margin:0; }
+         font:15px/1.45 -apple-system, "PingFang SC", sans-serif; padding:14px 14px 96px; }
   section { background:var(--card); border-radius:14px; padding:14px; margin-bottom:12px; }
-  h2 { font-size:13px; color:var(--mute); font-weight:500; margin:0 0 10px; }
-  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
-  .grid b { display:block; font-size:17px; font-variant-numeric:tabular-nums; }
-  .grid span { font-size:12px; color:var(--mute); }
-  .big { font-size:26px; font-weight:600; margin:12px 0 4px; font-variant-numeric:tabular-nums; }
-  .bar { height:8px; background:var(--bar); border-radius:4px; overflow:hidden; margin:6px 0 4px; }
-  .bar i { display:block; height:100%; background:var(--pay); }
-  .bar.warn i { background:var(--out); }
-  .row { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-top:1px solid var(--line); }
-  .row:first-of-type { border-top:0; }
+  h2 { font-size:13px; color:var(--mute); font-weight:500; margin:0 0 10px; display:flex; justify-content:space-between; }
   .num { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .mute { color:var(--mute); font-size:13px; }
   .in { color:var(--in); } .out { color:var(--out); } .pay { color:var(--pay); }
-  #login { position:fixed; inset:0; background:var(--bg); display:none; align-items:center; justify-content:center; }
+  .link { border:0; background:none; color:var(--pay); font-size:13px; padding:0; }
+
+  /* 负债总览 */
+  .hero { background:var(--hero); color:var(--hero-ink); }
+  .hero .mute { color:rgba(255,255,255,.65); }
+  .hero .total { font-size:32px; font-weight:650; margin:2px 0 12px; font-variant-numeric:tabular-nums; }
+  .hero .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .hero .grid3 b { display:block; font-size:16px; font-variant-numeric:tabular-nums; }
+  .hero .warn { margin-top:10px; background:rgba(194,69,59,.25); border-radius:8px; padding:6px 10px; font-size:13px; }
+
+  header { display:flex; align-items:center; justify-content:space-between; margin:4px 0 10px; }
+  header button { border:0; background:none; font-size:24px; color:var(--ink); padding:2px 14px; }
+  header h1 { font-size:17px; margin:0; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+  .grid b { display:block; font-size:17px; font-variant-numeric:tabular-nums; }
+  .grid span { font-size:12px; color:var(--mute); }
+  .bal { display:flex; justify-content:space-between; align-items:baseline; margin-top:12px; }
+  .bal b { font-size:22px; font-variant-numeric:tabular-nums; }
+  .bar { height:8px; background:var(--bar); border-radius:4px; overflow:hidden; margin:8px 0 4px; }
+  .bar i { display:block; height:100%; background:var(--pay); }
+  .bar.warn i { background:var(--out); }
+
+  /* 每日 */
+  .day { padding:10px 0; border-top:1px solid var(--line); }
+  .day:first-child { border-top:0; padding-top:0; }
+  .dayhead { display:flex; justify-content:space-between; font-weight:600; font-size:14px; }
+  .dayhead .num { font-weight:500; font-size:13px; }
+  .tx { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0 0 8px; font-size:14px; }
+  .tx .left { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .del { border:0; background:none; color:var(--mute); font-size:16px; padding:0 2px 0 8px; }
+
+  .row { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-top:1px solid var(--line); }
+  .row:first-child { border-top:0; }
+  .debt { padding:10px 0; border-top:1px solid var(--line); }
+  .debt:first-child { border-top:0; padding-top:0; }
+  .debt .acts { display:flex; gap:16px; margin-top:6px; }
+
+  /* 底部按钮与表单 */
+  .fab { position:fixed; right:18px; bottom:calc(22px + env(safe-area-inset-bottom)); width:58px; height:58px;
+         border-radius:50%; border:0; background:var(--ink); color:var(--bg); font-size:30px; line-height:1;
+         box-shadow:0 6px 18px rgba(0,0,0,.25); }
+  .mask { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; align-items:flex-end; z-index:10; }
+  .mask.show { display:flex; }
+  .sheet { background:var(--card); width:100%; border-radius:16px 16px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+           max-height:90vh; overflow:auto; }
+  .sheet h3 { margin:0 0 12px; font-size:16px; }
+  .seg { display:flex; background:var(--bar); border-radius:10px; padding:3px; margin-bottom:12px; }
+  .seg button { flex:1; border:0; background:none; padding:8px; border-radius:8px; font-size:15px; color:var(--ink); }
+  .seg button.on { background:var(--card); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  label { display:block; font-size:13px; color:var(--mute); margin:10px 0 4px; }
+  input, select { width:100%; padding:11px 12px; font-size:16px; border:1px solid var(--line); border-radius:10px;
+                  background:var(--bg); color:var(--ink); }
+  input.amount { font-size:26px; font-weight:600; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chips button { border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:16px; padding:6px 14px; font-size:14px; }
+  .chips button.on { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .btns { display:flex; gap:10px; margin-top:16px; }
+  .btns button { flex:1; padding:13px; font-size:16px; border-radius:12px; border:0; }
+  .primary { background:var(--ink); color:var(--bg); }
+  .ghost { background:var(--bar); color:var(--ink); }
+  .toast { position:fixed; left:50%; top:20px; transform:translateX(-50%); background:var(--ink); color:var(--bg);
+           padding:8px 16px; border-radius:20px; font-size:14px; display:none; z-index:20; max-width:90%; }
+
+  #login { position:fixed; inset:0; background:var(--bg); display:none; align-items:center; justify-content:center; z-index:30; }
   #login form { width:80%; max-width:320px; }
-  #login input, #login button { width:100%; padding:12px; font-size:16px; border-radius:10px; border:1px solid var(--line); margin-top:8px; }
-  #login button { background:var(--ink); color:var(--bg); border:0; }
+  #login button { width:100%; padding:12px; font-size:16px; border-radius:10px; border:0; margin-top:10px; }
 </style>
 </head>
 <body>
+
+<section class="hero" id="overview"></section>
+
 <header>
   <button id="prev" aria-label="上个月">‹</button>
   <h1 id="month"></h1>
@@ -50,85 +103,270 @@
     <div><b class="out" id="expense"></b><span>支出</span></div>
     <div><b class="pay" id="repayment"></b><span>还款</span></div>
   </div>
-  <div class="big" id="balance"></div>
-  <div class="mute">本月结余（收入 − 支出 − 还款）</div>
+  <div class="bal"><span class="mute">本月结余（收入 − 支出 − 还款）</span><b id="balance"></b></div>
   <div id="budget"></div>
 </section>
 
-<section><h2>支出类别</h2><div id="cats"></div></section>
-<section><h2>债务</h2><div id="debts"></div></section>
-<section><h2>本月流水</h2><div id="txs"></div></section>
+<section><h2>每日收支</h2><div id="days"></div></section>
+<section><h2><span>负债明细</span><button class="link" id="addDebt">＋ 添加负债</button></h2><div id="debts"></div></section>
+<section><h2>本月支出类别</h2><div id="cats"></div></section>
 
-<div id="login">
-  <form>
-    <div>输入访问密钥</div>
-    <input type="password" id="tok" autocomplete="current-password">
-    <button>进入</button>
-  </form>
-</div>
+<button class="fab" id="fab" aria-label="记一笔">＋</button>
+<div class="toast" id="toast"></div>
+
+<!-- 记一笔 -->
+<div class="mask" id="txSheet"><form class="sheet" id="txForm">
+  <h3>记一笔</h3>
+  <div class="seg" id="txType">
+    <button type="button" data-v="expense" class="on">支出</button>
+    <button type="button" data-v="income">收入</button>
+    <button type="button" data-v="repayment">还款</button>
+  </div>
+  <input class="amount" id="txAmount" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+  <div id="catBox"><label>类别</label><div class="chips" id="txCats"></div></div>
+  <div id="debtBox" hidden><label>还哪笔</label><select id="txDebt"></select></div>
+  <label>备注（可选）</label><input id="txNote" placeholder="比如：午饭" autocomplete="off">
+  <label>日期</label><input id="txDate" type="date" required>
+  <div class="btns"><button type="button" class="ghost" data-close>取消</button><button class="primary">保存</button></div>
+</form></div>
+
+<!-- 添加负债 -->
+<div class="mask" id="debtSheet"><form class="sheet" id="debtForm">
+  <h3>添加负债</h3>
+  <label>名称</label><input id="dName" placeholder="比如：招行信用卡、借呗" required>
+  <label>当前剩余欠款（元，以 App 里显示的为准）</label><input id="dBal" inputmode="decimal" required>
+  <label>年利率（%，比如 18）</label><input id="dRate" inputmode="decimal" required>
+  <label>每月还款（元）</label><input id="dDue" inputmode="decimal" required>
+  <label>每月几号还（可选）</label><input id="dDay" inputmode="numeric">
+  <div class="btns"><button type="button" class="ghost" data-close>取消</button><button class="primary">保存</button></div>
+</form></div>
+
+<!-- 校准余额 -->
+<div class="mask" id="snapSheet"><form class="sheet" id="snapForm">
+  <h3 id="snapTitle">校准余额</h3>
+  <div class="mute">填借呗、信用卡等 App 里显示的当前真实剩余欠款。有利息时，光靠记账算出来的余额会有偏差。</div>
+  <label>当前真实余额（元）</label><input id="sBal" inputmode="decimal" required>
+  <div class="btns"><button type="button" class="ghost" data-close>取消</button><button class="primary">保存</button></div>
+</form></div>
+
+<div id="login"><form>
+  <div>输入访问密钥</div>
+  <input type="password" id="tok" autocomplete="current-password">
+  <button class="primary">进入</button>
+</form></div>
 
 <script>
 const $ = id => document.getElementById(id);
-const fmt = n => (n == null ? "-" : n.toLocaleString("zh-CN", { maximumFractionDigits: 2 }));
+const fmt = n => (n == null ? "-" : Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 }));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
-const now = new Date();
-let month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+const pad = n => String(n).padStart(2, "0");
+const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const WEEK = "日一二三四五六";
+let month = localDate().slice(0, 7);
+let CATS = { expense: [], income: [] };
+let DEBTS = [];
+let txType = "expense", txCat = null, snapDebt = null;
 
 function shift(m, d) {
   const [y, mo] = m.split("-").map(Number);
   const t = new Date(y, mo - 1 + d, 1);
-  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`;
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}`;
 }
 
-async function api(path) {
-  const r = await fetch(path, { headers: { "X-Token": localStorage.getItem("token") || "" } });
-  if (r.status === 401) { localStorage.removeItem("token"); showLogin(); throw new Error("401"); }
-  return r.json();
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = "none"), 2500);
+}
+
+async function api(path, method = "GET", body) {
+  const r = await fetch(path, {
+    method,
+    headers: { "X-Token": localStorage.getItem("token") || "", "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (r.status === 401) { localStorage.removeItem("token"); showLogin(); throw new Error("密钥不对"); }
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => null);
+  if (!r.ok) {
+    const d = data && data.detail;
+    const msg = Array.isArray(d) ? d.map(x => x.msg).join("；") : (d || `出错了（${r.status}）`);
+    toast(msg); throw new Error(msg);
+  }
+  return data;
 }
 
 function showLogin() { $("login").style.display = "flex"; $("tok").focus(); }
 
 function bar(ratio, warn) {
-  const p = Math.max(0, Math.min(1, ratio)) * 100;
+  const p = Math.max(0, Math.min(1, ratio || 0)) * 100;
   return `<div class="bar${warn ? " warn" : ""}"><i style="width:${p}%"></i></div>`;
 }
 
-async function load() {
+function renderOverview(o) {
+  if (!o.count) {
+    $("overview").innerHTML = `<div class="mute">负债总览</div><div class="total">¥0</div>
+      <div class="mute">还没有录入负债，点下方"＋ 添加负债"开始</div>`;
+    return;
+  }
+  const clear = o.all_clear_month ? o.all_clear_month.replace("-", " 年 ") + " 月" : "还不清";
+  $("overview").innerHTML = `
+    <div class="mute">总负债 · ${o.count} 笔</div>
+    <div class="total">¥${fmt(o.total_balance)}</div>
+    <div class="grid3">
+      <div><b>${fmt(o.total_monthly_due)}</b><span class="mute">每月总月供</span></div>
+      <div><b>${esc(clear)}</b><span class="mute">全部还清</span></div>
+      <div><b>${o.total_interest == null ? "-" : fmt(o.total_interest)}</b><span class="mute">还要付利息</span></div>
+    </div>
+    ${o.unpayable.length ? `<div class="warn">⚠ ${o.unpayable.map(esc).join("、")}：按当前月供还不清（月供不够付利息）</div>` : ""}`;
+}
+
+function renderMonth(s) {
   $("month").textContent = month.replace("-", " 年 ") + " 月";
-  const [s, debts, txs] = await Promise.all([
-    api(`/summary?month=${month}`), api("/debts"), api(`/tx?month=${month}`),
-  ]);
   $("income").textContent = fmt(s.income);
   $("expense").textContent = fmt(s.expense);
   $("repayment").textContent = fmt(s.repayment);
   $("balance").textContent = fmt(s.balance);
   $("budget").innerHTML = s.budget == null ? "" :
     `${bar(s.expense / s.budget, s.budget_left < 0)}<div class="mute">预算剩余 ${fmt(s.budget_left)} / ${fmt(s.budget)}</div>`;
-
   const cats = Object.entries(s.by_category);
   $("cats").innerHTML = cats.length ? cats.map(([k, v]) =>
-    `<div class="row"><span>${esc(k)}</span><span class="num">${fmt(v)}</span></div>`).join("")
+    `<div class="row"><span>${esc(k)}</span><span class="num">${fmt(v)}（${Math.round(v / s.expense * 100)}%）</span></div>`).join("")
     : `<div class="mute">还没有支出</div>`;
+}
 
-  $("debts").innerHTML = debts.length ? debts.map(d => {
-    const paid = d.last_snapshot_balance > 0 ? 1 - d.balance / d.last_snapshot_balance : 1;
-    const when = d.payoff_month ? `预计 ${d.payoff_month} 还清 · 还要付利息 ${fmt(d.total_interest)}`
-                                : `<span class="out">按当前还款额还不清</span>`;
-    return `<div class="row" style="display:block">
-      <div style="display:flex;justify-content:space-between"><b>${esc(d.name)}</b>
-      <span class="num">剩 ${fmt(d.balance)}</span></div>
-      ${bar(paid)}
-      <div class="mute">${when}<br>年利率 ${(d.annual_rate * 100).toFixed(2)}% · 每月 ${fmt(d.monthly_due)} · 上次校准 ${esc(d.last_snapshot_date)}</div>
-    </div>`;
-  }).join("") : `<div class="mute">没有未还清的债务</div>`;
-
+function renderDays(s, txs) {
+  if (!s.by_day.length) { $("days").innerHTML = `<div class="mute">这个月还没有记录，点右下角 ＋ 记一笔</div>`; return; }
   const cls = { income: "in", expense: "out", repayment: "pay" };
   const sign = { income: "+", expense: "−", repayment: "−" };
-  $("txs").innerHTML = txs.length ? txs.slice(0, 50).map(t =>
-    `<div class="row"><span>${esc(t.date.slice(5))} ${esc(t.category)} <span class="mute">${esc(t.note)}</span></span>
-     <span class="num ${cls[t.type]}">${sign[t.type]}${fmt(t.amount)}</span></div>`).join("")
-    : `<div class="mute">本月还没有记录</div>`;
+  const debtName = Object.fromEntries(DEBTS.map(d => [d.id, d.name]));
+  $("days").innerHTML = s.by_day.map(d => {
+    const [y, m, dd] = d.date.split("-").map(Number);
+    const wk = WEEK[new Date(y, m - 1, dd).getDay()];
+    const parts = [];
+    if (d.income) parts.push(`<span class="in">收 ${fmt(d.income)}</span>`);
+    if (d.expense) parts.push(`<span class="out">支 ${fmt(d.expense)}</span>`);
+    if (d.repayment) parts.push(`<span class="pay">还 ${fmt(d.repayment)}</span>`);
+    const items = txs.filter(t => t.date === d.date).map(t => {
+      const label = t.type === "repayment" ? `还款 · ${esc(debtName[t.debt_id] || "已结清的债")}` : esc(t.category);
+      return `<div class="tx"><span class="left">${label} <span class="mute">${esc(t.note)}</span></span>
+        <span class="num ${cls[t.type]}">${sign[t.type]}${fmt(t.amount)}</span>
+        <button class="del" data-del="${t.id}" aria-label="删除">×</button></div>`;
+    }).join("");
+    return `<div class="day"><div class="dayhead"><span>${m} 月 ${dd} 日 周${wk}</span>
+      <span class="num">${parts.join("　")}</span></div>${items}</div>`;
+  }).join("");
 }
+
+function renderDebts() {
+  $("debts").innerHTML = DEBTS.length ? DEBTS.map(d => {
+    const paid = d.last_snapshot_balance > 0 ? 1 - d.balance / d.last_snapshot_balance : 1;
+    const when = d.payoff_month ? `预计 ${d.payoff_month} 还清 · 还要付利息 ${fmt(d.total_interest)}`
+                                : `<span class="out">按当前月供还不清</span>`;
+    return `<div class="debt">
+      <div style="display:flex;justify-content:space-between"><b>${esc(d.name)}</b><span class="num">剩 ${fmt(d.balance)}</span></div>
+      ${bar(paid)}
+      <div class="mute">${when}<br>年利率 ${(d.annual_rate * 100).toFixed(2)}% · 每月 ${fmt(d.monthly_due)}${d.due_day ? ` · ${d.due_day} 号还` : ""} · 上次校准 ${esc(d.last_snapshot_date)}</div>
+      <div class="acts"><button class="link" data-repay="${d.id}">记一笔还款</button><button class="link" data-snap="${d.id}">校准余额</button></div>
+    </div>`;
+  }).join("") : `<div class="mute">没有未还清的负债</div>`;
+}
+
+async function load() {
+  const [o, s, debts, txs] = await Promise.all([
+    api("/debts/overview"), api(`/summary?month=${month}`), api("/debts"), api(`/tx?month=${month}`),
+  ]);
+  DEBTS = debts;
+  renderOverview(o); renderMonth(s); renderDebts(); renderDays(s, txs);
+}
+
+/* ---------- 表单 ---------- */
+function openSheet(id) { $(id).classList.add("show"); }
+function closeAll() { document.querySelectorAll(".mask").forEach(m => m.classList.remove("show")); }
+document.querySelectorAll(".mask").forEach(m => m.addEventListener("click", e => {
+  if (e.target === m || e.target.hasAttribute("data-close")) closeAll();
+}));
+
+function num(v) { const n = Number(String(v).replace(/[,，\s]/g, "")); return Number.isFinite(n) ? n : NaN; }
+
+function setType(t) {
+  txType = t;
+  document.querySelectorAll("#txType button").forEach(b => b.classList.toggle("on", b.dataset.v === t));
+  $("catBox").hidden = t === "repayment";
+  $("debtBox").hidden = t !== "repayment";
+  if (t !== "repayment") {
+    txCat = CATS[t][0];
+    $("txCats").innerHTML = CATS[t].map(c => `<button type="button" data-cat="${esc(c)}" class="${c === txCat ? "on" : ""}">${esc(c)}</button>`).join("");
+  } else {
+    $("txDebt").innerHTML = DEBTS.map(d => `<option value="${d.id}">${esc(d.name)}（剩 ${fmt(d.balance)}）</option>`).join("");
+  }
+}
+
+function openTx(type = "expense", debtId = null) {
+  if (type === "repayment" && !DEBTS.length) { toast("先添加一笔负债"); return; }
+  $("txForm").reset(); $("txDate").value = localDate();
+  setType(type);
+  if (debtId) {
+    $("txDebt").value = debtId;
+    const d = DEBTS.find(x => x.id === debtId); if (d) $("txAmount").value = d.monthly_due;
+  }
+  openSheet("txSheet"); setTimeout(() => $("txAmount").focus(), 50);
+}
+
+$("fab").onclick = () => openTx();
+$("txType").onclick = e => { if (e.target.dataset.v) setType(e.target.dataset.v); };
+$("txCats").onclick = e => {
+  if (!e.target.dataset.cat) return;
+  txCat = e.target.dataset.cat;
+  document.querySelectorAll("#txCats button").forEach(b => b.classList.toggle("on", b === e.target));
+};
+$("txForm").onsubmit = async e => {
+  e.preventDefault();
+  const amount = num($("txAmount").value);
+  if (!(amount > 0)) { toast("金额要大于 0"); return; }
+  const item = { type: txType, amount, date: $("txDate").value, note: $("txNote").value.trim() || null };
+  if (txType === "repayment") item.debt_id = Number($("txDebt").value); else item.category = txCat;
+  await api("/tx", "POST", [item]);
+  closeAll(); toast("已记一笔");
+  month = item.date.slice(0, 7); load();
+};
+
+$("addDebt").onclick = () => { $("debtForm").reset(); openSheet("debtSheet"); setTimeout(() => $("dName").focus(), 50); };
+$("debtForm").onsubmit = async e => {
+  e.preventDefault();
+  const body = {
+    name: $("dName").value.trim(), balance: num($("dBal").value),
+    annual_rate: num($("dRate").value) / 100, monthly_due: num($("dDue").value),
+  };
+  const day = $("dDay").value.trim(); if (day) body.due_day = Number(day);
+  if ([body.balance, body.annual_rate, body.monthly_due].some(Number.isNaN)) { toast("请填数字"); return; }
+  await api("/debts", "POST", body);
+  closeAll(); toast("已添加负债"); load();
+};
+
+$("snapForm").onsubmit = async e => {
+  e.preventDefault();
+  const balance = num($("sBal").value);
+  if (!(balance >= 0)) { toast("请填数字"); return; }
+  await api(`/debts/${snapDebt}/snapshot`, "POST", { balance });
+  closeAll(); toast("已校准"); load();
+};
+
+$("debts").onclick = e => {
+  const r = e.target.dataset.repay, s = e.target.dataset.snap;
+  if (r) openTx("repayment", Number(r));
+  if (s) {
+    snapDebt = Number(s);
+    const d = DEBTS.find(x => x.id === snapDebt);
+    $("snapForm").reset(); $("snapTitle").textContent = `校准余额 · ${d.name}`; $("sBal").value = d.balance;
+    openSheet("snapSheet"); setTimeout(() => $("sBal").select(), 50);
+  }
+};
+
+$("days").onclick = async e => {
+  const id = e.target.dataset.del;
+  if (!id || !confirm("删除这条记录？")) return;
+  await api(`/tx/${id}`, "DELETE"); toast("已删除"); load();
+};
 
 $("prev").onclick = () => { month = shift(month, -1); load(); };
 $("next").onclick = () => { month = shift(month, 1); load(); };
@@ -136,9 +374,14 @@ document.querySelector("#login form").onsubmit = e => {
   e.preventDefault();
   localStorage.setItem("token", $("tok").value.trim());
   $("login").style.display = "none";
-  load();
+  start();
 };
-if (!localStorage.getItem("token")) showLogin(); else load();
+
+async function start() {
+  CATS = await api("/categories");
+  await load();
+}
+if (!localStorage.getItem("token")) showLogin(); else start();
 </script>
 </body>
 </html>
